@@ -5,7 +5,9 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: 'index.html',
-        photo: 'photo.html'
+        photo: 'photo.html',
+        contact: 'contact.html',
+        copyright: 'copyright.html'
       }
     }
   }
