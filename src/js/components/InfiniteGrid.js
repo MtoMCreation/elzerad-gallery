@@ -7,12 +7,16 @@ export default class InfiniteGrid {
     this.onPhotoClick = onPhotoClick
     this.imageDimensions = []
 
+    // Configuration
+    this.baseWidth = 400
+    this.gap = 50
+    this.buffer = 2000
+
     this.scroll = {
       ease: 0.06,
       current: { x: 0, y: 0 },
       target: { x: 0, y: 0 },
-      last: { x: 0, y: 0 },
-      delta: { x: { c: 0, t: 0 }, y: { c: 0, t: 0 } }
+      last: { x: 0, y: 0 }
     }
 
     this.isDragging = false
@@ -24,7 +28,19 @@ export default class InfiniteGrid {
       press: { t: 0, c: 0 }
     }
 
-    this.items = []
+    // Colonnes virtuelles indexées (peuvent être négatives)
+    this.columns = new Map()
+
+    // Pool d'éléments DOM
+    this.pool = []
+    this.activeItems = new Map()
+
+    // Compteur d'items unique
+    this.itemIdCounter = 0
+
+    // Flag pour l'intro
+    this.introPlayed = false
+    this.frameCount = 0
 
     this.onResize = this.onResize.bind(this)
     this.onWheel = this.onWheel.bind(this)
@@ -46,6 +62,10 @@ export default class InfiniteGrid {
     return shuffled
   }
 
+  getRandomPhoto() {
+    return Math.floor(Math.random() * this.photos.length)
+  }
+
   async init() {
     this.photos = this.shuffleArray(this.photos)
     await this.preloadImages()
@@ -59,8 +79,6 @@ export default class InfiniteGrid {
 
     this.onResize()
     this.render()
-    this.initIntro()
-    this.intro()
   }
 
   preloadImages() {
@@ -86,160 +104,183 @@ export default class InfiniteGrid {
     return Promise.all(promises)
   }
 
-  generateGridData() {
-    const cols = 4
-    const baseWidth = 400
-    const gap = 50
-    const data = []
+  createElement() {
+    const el = document.createElement('div')
+    el.classList.add('item')
 
-    let colHeights = Array(cols).fill(gap)
+    const wrapper = document.createElement('div')
+    wrapper.classList.add('item-wrapper')
+    el.appendChild(wrapper)
 
-    this.photos.forEach((photo, i) => {
-      // Trouver la colonne la plus courte
-      const col = colHeights.indexOf(Math.min(...colHeights))
-      const dim = this.imageDimensions[i] || { ratio: 4/3 }
-      const w = baseWidth
-      const h = baseWidth / dim.ratio
+    const itemImage = document.createElement('div')
+    itemImage.classList.add('item-image')
+    wrapper.appendChild(itemImage)
 
-      const x = col * (baseWidth + gap) + gap
-      const y = colHeights[col]
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    itemImage.appendChild(img)
 
-      data.push({ x, y, w, h })
+    this.$container.appendChild(el)
 
-      colHeights[col] = y + h + gap
-    })
+    return { el, wrapper, itemImage, img, active: false }
+  }
 
-    const maxX = cols * (baseWidth + gap) + gap
-    const maxY = Math.max(...colHeights)
-
-    return {
-      data,
-      originalSize: { w: maxX, h: maxY }
+  getPoolElement() {
+    let item = this.pool.find(p => !p.active)
+    if (!item) {
+      item = this.createElement()
+      this.pool.push(item)
     }
+    item.active = true
+    return item
   }
 
-  initIntro() {
-    this.introItems = [...this.$container.querySelectorAll('.item-wrapper')].filter((item) => {
-      const rect = item.getBoundingClientRect()
-      return (
-        rect.x > -rect.width &&
-        rect.x < window.innerWidth + rect.width &&
-        rect.y > -rect.height &&
-        rect.y < window.innerHeight + rect.height
-      )
-    })
-    this.introItems.forEach((item) => {
-      const rect = item.getBoundingClientRect()
-      const x = -rect.x + window.innerWidth * 0.5 - rect.width * 0.5
-      const y = -rect.y + window.innerHeight * 0.5 - rect.height * 0.5
-      gsap.set(item, { x, y })
-    })
-  }
-
-  intro() {
-    gsap.to(this.introItems.reverse(), {
-      duration: 2,
-      ease: 'expo.inOut',
-      x: 0,
-      y: 0,
-      stagger: 0.05
-    })
+  releaseElement(item) {
+    item.active = false
+    item.el.style.display = 'none'
   }
 
   onResize() {
     this.winW = window.innerWidth
     this.winH = window.innerHeight
 
-    const { data, originalSize } = this.generateGridData()
-    this.data = data
-    this.originalSize = originalSize
+    // Calculer les dimensions - 4 colonnes visibles par défaut
+    const visibleCols = 4
+    this.scaledGap = 40
+    this.scaledWidth = (this.winW - this.scaledGap * (visibleCols + 1)) / visibleCols
+    this.colWidth = this.scaledWidth + this.scaledGap
 
-    const scale = this.winW / this.originalSize.w
-    this.tileSize = {
-      w: this.originalSize.w * scale,
-      h: this.originalSize.h * scale
+    // Réinitialiser
+    this.columns.clear()
+    this.pool.forEach(item => {
+      item.active = false
+      item.el.style.display = 'none'
+    })
+    this.activeItems.clear()
+    this.introPlayed = false
+    this.frameCount = 0
+
+    // Générer les colonnes initiales
+    this.expandGrid()
+  }
+
+  // Obtenir ou créer une colonne par son index
+  getOrCreateColumn(colIndex) {
+    if (!this.columns.has(colIndex)) {
+      this.columns.set(colIndex, {
+        index: colIndex,
+        x: colIndex * this.colWidth + this.scaledGap,
+        items: [],
+        topY: 0,
+        bottomY: 0
+      })
+    }
+    return this.columns.get(colIndex)
+  }
+
+  // Ajouter un item en bas d'une colonne
+  addItemToColumnBottom(column) {
+    const photoIndex = this.getRandomPhoto()
+    const dim = this.imageDimensions[photoIndex] || { ratio: 4/3 }
+    const h = this.scaledWidth / dim.ratio
+
+    // Ajouter le gap avant le premier item ou après les items précédents
+    const y = column.bottomY + this.scaledGap
+
+    const item = {
+      id: this.itemIdCounter++,
+      colIndex: column.index,
+      x: column.x,
+      y: y,
+      w: this.scaledWidth,
+      h: h,
+      photoIndex: photoIndex,
+      ease: 0.5 + Math.random() * 0.5
     }
 
-    this.scroll.current = { x: 0, y: 0 }
-    this.scroll.target = { x: 0, y: 0 }
-    this.scroll.last = { x: 0, y: 0 }
+    column.items.push(item)
+    column.bottomY = y + h
 
-    this.$container.innerHTML = ''
+    return item
+  }
 
-    const baseItems = this.data.map((d, i) => {
-      const scale = this.tileSize.w / this.originalSize.w
-      const photo = this.photos[i % this.photos.length]
-      return {
-        src: photo.thumbnail_url || photo.image_url,
-        photo: photo,
-        title: photo.title,
-        x: d.x * scale,
-        y: d.y * scale,
-        w: d.w * scale,
-        h: d.h * scale
+  // Ajouter un item en haut d'une colonne
+  addItemToColumnTop(column) {
+    const photoIndex = this.getRandomPhoto()
+    const dim = this.imageDimensions[photoIndex] || { ratio: 4/3 }
+    const h = this.scaledWidth / dim.ratio
+
+    const newY = column.topY - this.scaledGap - h
+
+    const item = {
+      id: this.itemIdCounter++,
+      colIndex: column.index,
+      x: column.x,
+      y: newY,
+      w: this.scaledWidth,
+      h: h,
+      photoIndex: photoIndex,
+      ease: 0.5 + Math.random() * 0.5
+    }
+
+    column.items.unshift(item)
+    column.topY = newY
+
+    return item
+  }
+
+  expandGrid() {
+    const scrollX = this.scroll.current.x
+    const scrollY = this.scroll.current.y
+
+    // Zone visible en coordonnées monde
+    const viewLeft = -scrollX - this.buffer
+    const viewRight = -scrollX + this.winW + this.buffer
+    const viewTop = -scrollY - this.buffer
+    const viewBottom = -scrollY + this.winH + this.buffer
+
+    // Déterminer quelles colonnes sont nécessaires (commencer à 0 minimum)
+    const firstColIndex = Math.floor((viewLeft - this.scaledGap) / this.colWidth)
+    const lastColIndex = Math.ceil((viewRight - this.scaledGap) / this.colWidth)
+
+    // Créer/étendre les colonnes nécessaires
+    for (let colIndex = firstColIndex; colIndex <= lastColIndex; colIndex++) {
+      const column = this.getOrCreateColumn(colIndex)
+
+      // Étendre vers le bas si nécessaire
+      while (column.bottomY < viewBottom) {
+        this.addItemToColumnBottom(column)
       }
-    })
 
-    this.items = []
-    const repsX = [0, this.tileSize.w]
-    const repsY = [0, this.tileSize.h]
+      // Étendre vers le haut si nécessaire
+      while (column.topY > viewTop) {
+        this.addItemToColumnTop(column)
+      }
+    }
+  }
 
-    baseItems.forEach(base => {
-      repsX.forEach(offsetX => {
-        repsY.forEach(offsetY => {
-          const el = document.createElement('div')
-          el.classList.add('item')
-          el.style.width = `${base.w}px`
+  intro() {
+    const visibleItems = [...this.$container.querySelectorAll('.item')]
+      .filter(item => item.style.display !== 'none')
 
-          const wrapper = document.createElement('div')
-          wrapper.classList.add('item-wrapper')
-          el.appendChild(wrapper)
-
-          const itemImage = document.createElement('div')
-          itemImage.classList.add('item-image')
-          itemImage.style.width = `${base.w}px`
-          itemImage.style.height = `${base.h}px`
-          wrapper.appendChild(itemImage)
-
-          const img = new Image()
-          img.crossOrigin = 'anonymous'
-          img.src = base.src
-          img.alt = base.title
-          itemImage.appendChild(img)
-
-          this.$container.appendChild(el)
-
-          this.items.push({
-            el,
-            container: itemImage,
-            wrapper,
-            img,
-            photo: base.photo,
-            x: base.x + offsetX,
-            y: base.y + offsetY,
-            w: base.w,
-            h: base.h,
-            extraX: 0,
-            extraY: 0,
-            rect: el.getBoundingClientRect(),
-            ease: Math.random() * 0.5 + 0.5
-          })
-        })
+    // Animation de fade in avec scale
+    visibleItems.forEach((item, i) => {
+      const wrapper = item.querySelector('.item-wrapper')
+      gsap.set(wrapper, { opacity: 0, scale: 0.8 })
+      gsap.to(wrapper, {
+        duration: 0.8,
+        ease: 'power2.out',
+        opacity: 1,
+        scale: 1,
+        delay: i * 0.03
       })
     })
-
-    this.tileSize.w *= 2
-    this.tileSize.h *= 2
-
-    this.scroll.current.x = this.scroll.target.x = this.scroll.last.x = -this.winW * 0.1
-    this.scroll.current.y = this.scroll.target.y = this.scroll.last.y = -this.winH * 0.1
   }
 
   onWheel(e) {
     e.preventDefault()
-    const factor = 0.4
-    this.scroll.target.x -= e.deltaX * factor
-    this.scroll.target.y -= e.deltaY * factor
+    this.scroll.target.x -= e.deltaX * 0.5
+    this.scroll.target.y -= e.deltaY * 0.5
   }
 
   onMouseDown(e) {
@@ -278,62 +319,111 @@ export default class InfiniteGrid {
   onClick(e) {
     if (this.hasMoved) return
 
-    const clickedItem = this.items.find(item => {
-      const rect = item.el.getBoundingClientRect()
-      return (
+    for (const [key, poolItem] of this.activeItems) {
+      const rect = poolItem.el.getBoundingClientRect()
+      if (
         e.clientX >= rect.left &&
         e.clientX <= rect.right &&
         e.clientY >= rect.top &&
         e.clientY <= rect.bottom
-      )
-    })
-
-    if (clickedItem && this.onPhotoClick) {
-      this.onPhotoClick(clickedItem.photo)
+      ) {
+        if (poolItem.photoIndex !== undefined && this.onPhotoClick) {
+          this.onPhotoClick(this.photos[poolItem.photoIndex])
+        }
+        break
+      }
     }
   }
 
   render() {
+    // Interpolation du scroll
     this.scroll.current.x += (this.scroll.target.x - this.scroll.current.x) * this.scroll.ease
     this.scroll.current.y += (this.scroll.target.y - this.scroll.current.y) * this.scroll.ease
 
-    this.scroll.delta.x.t = this.scroll.current.x - this.scroll.last.x
-    this.scroll.delta.y.t = this.scroll.current.y - this.scroll.last.y
-    this.scroll.delta.x.c += (this.scroll.delta.x.t - this.scroll.delta.x.c) * 0.04
-    this.scroll.delta.y.c += (this.scroll.delta.y.t - this.scroll.delta.y.c) * 0.04
     this.mouse.x.c += (this.mouse.x.t - this.mouse.x.c) * 0.04
     this.mouse.y.c += (this.mouse.y.t - this.mouse.y.c) * 0.04
     this.mouse.press.c += (this.mouse.press.t - this.mouse.press.c) * 0.04
 
-    const dirX = this.scroll.current.x > this.scroll.last.x ? 'right' : 'left'
-    const dirY = this.scroll.current.y > this.scroll.last.y ? 'down' : 'up'
+    // Étendre la grille si nécessaire
+    this.expandGrid()
 
-    this.items.forEach(item => {
-      const newX = 5 * this.scroll.delta.x.c * item.ease + (this.mouse.x.c - 0.5) * item.rect.width * 0.6
-      const newY = 5 * this.scroll.delta.y.c * item.ease + (this.mouse.y.c - 0.5) * item.rect.height * 0.6
-      const scrollX = this.scroll.current.x
-      const scrollY = this.scroll.current.y
-      const posX = item.x + scrollX + item.extraX + newX
-      const posY = item.y + scrollY + item.extraY + newY
+    const scrollX = this.scroll.current.x
+    const scrollY = this.scroll.current.y
 
-      const beforeX = posX > this.winW
-      const afterX = posX + item.rect.width < 0
-      if (dirX === 'right' && beforeX) item.extraX -= this.tileSize.w
-      if (dirX === 'left' && afterX) item.extraX += this.tileSize.w
+    // Zone visible avec buffer réduit pour l'affichage
+    const displayBuffer = 500
+    const viewLeft = -displayBuffer
+    const viewRight = this.winW + displayBuffer
+    const viewTop = -displayBuffer
+    const viewBottom = this.winH + displayBuffer
 
-      const beforeY = posY > this.winH
-      const afterY = posY + item.rect.height < 0
-      if (dirY === 'down' && beforeY) item.extraY -= this.tileSize.h
-      if (dirY === 'up' && afterY) item.extraY += this.tileSize.h
+    const visibleKeys = new Set()
 
-      const fx = item.x + scrollX + item.extraX + newX
-      const fy = item.y + scrollY + item.extraY + newY
-      item.el.style.transform = `translate(${fx}px, ${fy}px)`
-      item.img.style.transform = `scale(${1.2 + 0.2 * this.mouse.press.c * item.ease}) translate(${-this.mouse.x.c * item.ease * 10}%, ${-this.mouse.y.c * item.ease * 10}%)`
-    })
+    // Parcourir toutes les colonnes et leurs items
+    for (const [colIndex, column] of this.columns) {
+      column.items.forEach(item => {
+        const screenX = item.x + scrollX
+        const screenY = item.y + scrollY
+
+        // Vérifier si visible
+        if (
+          screenX + item.w < viewLeft ||
+          screenX > viewRight ||
+          screenY + item.h < viewTop ||
+          screenY > viewBottom
+        ) {
+          return
+        }
+
+        const key = `${item.id}`
+        visibleKeys.add(key)
+
+        let poolItem = this.activeItems.get(key)
+
+        if (!poolItem) {
+          poolItem = this.getPoolElement()
+          this.activeItems.set(key, poolItem)
+
+          // Configurer l'élément
+          const photo = this.photos[item.photoIndex]
+          poolItem.img.src = photo.thumbnail_url || photo.image_url
+          poolItem.img.alt = photo.title
+          poolItem.el.style.width = `${item.w}px`
+          poolItem.itemImage.style.width = `${item.w}px`
+          poolItem.itemImage.style.height = `${item.h}px`
+          poolItem.el.style.display = 'block'
+          poolItem.photoIndex = item.photoIndex
+        }
+
+        // Effet parallax
+        const parallaxX = (this.mouse.x.c - 0.5) * item.w * 0.3 * item.ease
+        const parallaxY = (this.mouse.y.c - 0.5) * item.h * 0.3 * item.ease
+
+        const finalX = screenX + parallaxX
+        const finalY = screenY + parallaxY
+
+        poolItem.el.style.transform = `translate(${finalX}px, ${finalY}px)`
+        poolItem.img.style.transform = `scale(${1.15 + 0.1 * this.mouse.press.c * item.ease}) translate(${-this.mouse.x.c * item.ease * 5}%, ${-this.mouse.y.c * item.ease * 5}%)`
+      })
+    }
+
+    // Libérer les éléments non visibles
+    for (const [key, poolItem] of this.activeItems) {
+      if (!visibleKeys.has(key)) {
+        this.releaseElement(poolItem)
+        this.activeItems.delete(key)
+      }
+    }
 
     this.scroll.last.x = this.scroll.current.x
     this.scroll.last.y = this.scroll.current.y
+
+    // Lancer l'intro après quelques frames pour s'assurer que les éléments sont rendus
+    this.frameCount++
+    if (!this.introPlayed && this.frameCount > 5 && this.activeItems.size > 0) {
+      this.introPlayed = true
+      this.intro()
+    }
 
     requestAnimationFrame(this.render)
   }

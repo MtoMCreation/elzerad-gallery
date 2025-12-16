@@ -50,7 +50,8 @@ html.dragging #hero {
 }
 
 .item-wrapper {
-  will-change: transform;
+  will-change: transform, opacity;
+  opacity: 1;
 }
 
 .item-image {
