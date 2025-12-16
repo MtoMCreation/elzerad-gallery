@@ -54,10 +54,6 @@ class PhotoPage {
   }
 
   displayPhoto(photo) {
-    // Image
-    this.elements.image.src = photo.image_url
-    this.elements.image.alt = photo.title
-
     // Titre
     this.elements.title.textContent = photo.title
     document.title = `${photo.title} - Elzeard Gallery`
@@ -87,6 +83,10 @@ class PhotoPage {
 
     // Type
     this.elements.type.textContent = photo.type_label || ''
+
+    // Image
+    this.elements.image.src = photo.image_url
+    this.elements.image.alt = photo.title
   }
 
   updateNavButtons() {

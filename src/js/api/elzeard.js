@@ -27,3 +27,19 @@ export async function getPhoto(slug) {
   const json = await response.json()
   return json.data
 }
+
+export async function sendContact({ name, email, message }) {
+  const response = await fetch(`${API_BASE_URL}/contact`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ name, email, message })
+  })
+
+  const json = await response.json()
+
+  if (!response.ok) {
+    throw { status: response.status, ...json }
+  }
+
+  return json
+}

@@ -15,12 +15,7 @@ async function init() {
     // Initialiser la grille infinie
     new InfiniteGrid({
       el: container,
-      photos: photos,
-      onPhotoClick: (photo) => {
-        const index = findPhotoIndex(photos, photo.slug)
-        saveCurrentIndex(index)
-        window.location.href = `/photo.html?slug=${photo.slug}`
-      }
+      photos: photos
     })
 
     // Cacher le loader

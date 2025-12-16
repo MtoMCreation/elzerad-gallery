@@ -382,12 +382,127 @@ export default class InfiniteGrid {
         e.clientY >= rect.top &&
         e.clientY <= rect.bottom
       ) {
-        if (poolItem.photoIndex !== undefined && this.onPhotoClick) {
-          this.onPhotoClick(this.photos[poolItem.photoIndex])
+        if (poolItem.photoIndex !== undefined) {
+          this.openModal(poolItem, this.photos[poolItem.photoIndex])
         }
         break
       }
     }
+  }
+
+  openModal(poolItem, photo) {
+    // Stocker la référence pour pouvoir fermer
+    this.currentPoolItem = poolItem
+
+    // Récupérer la position actuelle de l'image
+    const rect = poolItem.el.getBoundingClientRect()
+    const img = poolItem.img
+    const imgRatio = rect.width / rect.height
+
+    // Calculer la taille finale (85vh max)
+    const maxHeight = this.winH * 0.85
+    const maxWidth = this.winW * 0.9
+
+    let finalW, finalH
+    if (maxHeight * imgRatio > maxWidth) {
+      finalW = maxWidth
+      finalH = maxWidth / imgRatio
+    } else {
+      finalH = maxHeight
+      finalW = maxHeight * imgRatio
+    }
+
+    const finalX = (this.winW - finalW) / 2
+    const finalY = (this.winH - finalH) / 2
+
+    // Créer le backdrop
+    this.modalBackdrop = document.createElement('div')
+    this.modalBackdrop.classList.add('modal-backdrop')
+    document.body.appendChild(this.modalBackdrop)
+
+    // Créer le clone de l'image pour l'animation
+    this.modalImage = document.createElement('div')
+    this.modalImage.classList.add('modal-image')
+    this.modalImage.style.width = `${rect.width}px`
+    this.modalImage.style.height = `${rect.height}px`
+    this.modalImage.style.left = `${rect.left}px`
+    this.modalImage.style.top = `${rect.top}px`
+
+    const cloneImg = new Image()
+    cloneImg.src = photo.image_url || img.src
+    cloneImg.style.width = '100%'
+    cloneImg.style.height = '100%'
+    cloneImg.style.objectFit = 'contain'
+    this.modalImage.appendChild(cloneImg)
+    document.body.appendChild(this.modalImage)
+
+    // Cacher l'original
+    poolItem.el.style.visibility = 'hidden'
+
+    // Stocker les dimensions finales pour la fermeture
+    this.modalFinal = { w: finalW, h: finalH, x: finalX, y: finalY }
+    this.modalStart = { w: rect.width, h: rect.height, x: rect.left, y: rect.top }
+
+    // Timeline GSAP pour ouverture
+    gsap.to(this.modalBackdrop, {
+      opacity: 1,
+      duration: 0.3,
+      ease: 'power2.out'
+    })
+
+    gsap.to(this.modalImage, {
+      width: finalW,
+      height: finalH,
+      left: finalX,
+      top: finalY,
+      duration: 0.4,
+      ease: 'power3.out'
+    })
+
+    // Event listeners pour fermer
+    this.boundCloseModal = this.closeModal.bind(this)
+    this.modalBackdrop.addEventListener('click', this.boundCloseModal)
+    this.modalImage.addEventListener('click', this.boundCloseModal)
+    this.boundCloseOnEscape = this.closeOnEscape.bind(this)
+    document.addEventListener('keydown', this.boundCloseOnEscape)
+  }
+
+  closeOnEscape(e) {
+    if (e.key === 'Escape') {
+      this.closeModal()
+    }
+  }
+
+  closeModal() {
+    if (!this.modalBackdrop) return
+
+    // Recalculer la position actuelle de l'élément original (peut avoir bougé avec le scroll)
+    const rect = this.currentPoolItem.el.getBoundingClientRect()
+
+    // Timeline GSAP pour fermeture
+    gsap.to(this.modalBackdrop, {
+      opacity: 0,
+      duration: 0.3,
+      ease: 'power2.in'
+    })
+
+    gsap.to(this.modalImage, {
+      width: rect.width,
+      height: rect.height,
+      left: rect.left,
+      top: rect.top,
+      duration: 0.4,
+      ease: 'power3.inOut',
+      onComplete: () => {
+        // Nettoyer
+        this.modalBackdrop.remove()
+        this.modalImage.remove()
+        this.currentPoolItem.el.style.visibility = 'visible'
+        this.modalBackdrop = null
+        this.modalImage = null
+        document.removeEventListener('keydown', this.boundCloseOnEscape)
+      }
+    })
   }
 
   render() {
