@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Photo - Elzeard Gallery</title>
+  <link rel="stylesheet" href="/src/styles/photo.css">
+</head>
+<body>
+  <div class="photo-page">
+    <a href="/" class="back-button" aria-label="Retour à la galerie">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M19 12H5M12 19l-7-7 7-7"/>
+      </svg>
+    </a>
+
+    <div class="photo-container">
+      <img id="photo-image" src="" alt="">
+    </div>
+
+    <div class="photo-info">
+      <h1 id="photo-title"></h1>
+      <p id="photo-description"></p>
+      <div class="photo-meta">
+        <span id="photo-date"></span>
+        <span id="photo-location"></span>
+        <span id="photo-type"></span>
+      </div>
+    </div>
+
+    <div class="photo-nav">
+      <button id="prev-btn" class="nav-btn" aria-label="Photo précédente">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M15 18l-6-6 6-6"/>
+        </svg>
+      </button>
+      <button id="next-btn" class="nav-btn" aria-label="Photo suivante">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M9 18l6-6-6-6"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="loader" id="loader">
+    <span>Chargement...</span>
+  </div>
+
+  <script type="module" src="/src/js/photo.js"></script>
+</body>
+</html>
