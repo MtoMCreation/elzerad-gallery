@@ -14,7 +14,9 @@ Galerie photo infinie avec effet parallax, inspirée de [infinite-layers-grid](h
 - **Navigation alternative** : Drag et molette toujours disponibles
 - **Ordre aléatoire** : Photos mélangées à chaque chargement
 - **Anti-doublon** : Évite d'afficher la même photo deux fois à l'écran
-- **Photos cliquables** : Mènent vers une page de détail
+- **Modal image** : Clic sur une photo pour l'agrandir en plein écran (fermeture par clic ou Escape)
+- **Formulaire de contact** : Connecté à l'API Elzeard
+- **Page copyright** : Mentions légales
 - **Performance** : Pooling DOM pour gérer l'infini efficacement
 
 ## Stack technique
@@ -22,9 +24,10 @@ Galerie photo infinie avec effet parallax, inspirée de [infinite-layers-grid](h
 | Technologie | Usage |
 |-------------|-------|
 | Vanilla JS | Logique applicative |
-| GSAP | Animations (intro fade-in) |
+| GSAP | Animations (intro, modal) |
 | CSS | Styles |
 | Vite | Bundler / Dev server |
+| Roboto Mono | Typographie |
 
 ## Structure du projet
 
@@ -32,10 +35,16 @@ Galerie photo infinie avec effet parallax, inspirée de [infinite-layers-grid](h
 elzeard-galery/
 ├── index.html              # Page galerie principale
 ├── photo.html              # Page détail d'une photo
+├── contact.html            # Page formulaire de contact
+├── copyright.html          # Page mentions légales
+├── public/
+│   ├── favicon.png         # Favicon
+│   └── logo.svg            # Logo Elzeard
 ├── src/
 │   ├── js/
 │   │   ├── app.js          # Point d'entrée galerie
 │   │   ├── photo.js        # Point d'entrée page détail
+│   │   ├── contact.js      # Gestion formulaire contact
 │   │   ├── api/
 │   │   │   └── elzeard.js  # Client API
 │   │   ├── components/
@@ -44,7 +53,9 @@ elzeard-galery/
 │   │       └── storage.js  # Gestion sessionStorage
 │   └── styles/
 │       ├── main.css        # Styles galerie
-│       └── photo.css       # Styles page détail
+│       ├── photo.css       # Styles page détail
+│       ├── contact.css     # Styles page contact
+│       └── copyright.css   # Styles page copyright
 ├── vite.config.js
 ├── package.json
 └── README.md
@@ -75,10 +86,13 @@ this.recentPhotosMaxSize = 30  // Buffer de photos récentes
 2. **Colonnes virtuelles** : Indexées par entiers (positifs et négatifs) pour permettre le scroll infini horizontal
 3. **Pooling DOM** : Réutilisation des éléments DOM pour les images hors écran
 4. **Distance normalisée** : Le scroll par souris utilise des coordonnées normalisées pour une vitesse égale dans toutes les directions
+5. **Modal** : Clic sur une image ouvre un modal avec animation GSAP (zoom depuis la position originale)
 
 ## API Elzeard
 
-- **Endpoint** : `GET http://elzeard.studio/api/v1/photos`
+- **Photos** : `GET https://elzeard.studio/api/v1/photos`
+- **Photo détail** : `GET https://elzeard.studio/api/v1/photos/{slug}`
+- **Contact** : `POST https://elzeard.studio/api/v1/contact`
 - **Authentification** : Header `X-API-Key`
 - **Formats d'image** : `small_url`, `thumbnail_url`, `image_url` (original)
 
@@ -112,5 +126,8 @@ Le dossier `dist/` généré peut être déployé sur n'importe quel hébergemen
 ## Design
 
 - Fond clair (#f5f5f5)
+- Typographie : Roboto Mono
+- Logo en haut à gauche
+- Liens copyright / contact en bas à droite
 - Style minimaliste
 - Curseur grab/grabbing pour le drag
