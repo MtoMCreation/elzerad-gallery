@@ -1,22 +1,28 @@
 # Elzeard Gallery
 
-Galerie photo WebGL avec scroll infini automatique, inspirée de [infinite-webl-gallery](https://github.com/bizarro/infinite-webl-gallery).
+Galerie photo infinie avec effet parallax, inspirée de [infinite-layers-grid](https://github.com/JorgeCapillo/infinite-layers-grid).
 
 ## Fonctionnalités
 
-- Galerie avec défilement automatique infini et effets WebGL
-- Photos récupérées depuis l'API Elzeard
-- Photos cliquables menant vers une page de détail
-- Navigation entre photos avec les flèches du clavier
-- Desktop first, responsive mobile
+- **Grille infinie** : Scroll illimité dans toutes les directions (haut, bas, gauche, droite)
+- **Layout masonry** : Images conservant leurs proportions originales
+- **Effet parallax** : Profondeur au mouvement de la souris
+- **Navigation par position de souris** : La souris contrôle la direction et vitesse du scroll
+  - Zone morte au centre (40% de l'écran) : pas de déplacement
+  - Plus on s'éloigne du centre, plus le scroll est rapide
+  - Vitesse normalisée : égale dans toutes les directions quelle que soit la forme de l'écran
+- **Navigation alternative** : Drag et molette toujours disponibles
+- **Ordre aléatoire** : Photos mélangées à chaque chargement
+- **Anti-doublon** : Évite d'afficher la même photo deux fois à l'écran
+- **Photos cliquables** : Mènent vers une page de détail
+- **Performance** : Pooling DOM pour gérer l'infini efficacement
 
 ## Stack technique
 
 | Technologie | Usage |
 |-------------|-------|
 | Vanilla JS | Logique applicative |
-| OGL | Bibliothèque WebGL légère |
-| GLSL Shaders | Effets visuels (distorsion, transitions) |
+| GSAP | Animations (intro fade-in) |
 | CSS | Styles |
 | Vite | Bundler / Dev server |
 
@@ -32,49 +38,49 @@ elzeard-galery/
 │   │   ├── photo.js        # Point d'entrée page détail
 │   │   ├── api/
 │   │   │   └── elzeard.js  # Client API
-│   │   ├── webgl/
-│   │   │   ├── Gallery.js  # Logique galerie WebGL
-│   │   │   ├── Media.js    # Gestion des images/textures
-│   │   │   └── shaders/
-│   │   │       ├── vertex.glsl
-│   │   │       └── fragment.glsl
+│   │   ├── components/
+│   │   │   └── InfiniteGrid.js  # Composant grille infinie
 │   │   └── utils/
-│   │       └── storage.js  # Gestion sessionStorage pour navigation
-│   ├── styles/
-│   │   ├── main.css        # Styles galerie
-│   │   └── photo.css       # Styles page détail
+│   │       └── storage.js  # Gestion sessionStorage
+│   └── styles/
+│       ├── main.css        # Styles galerie
+│       └── photo.css       # Styles page détail
 ├── vite.config.js
 ├── package.json
-├── README.md
-└── API_DOCUMENTATION.md
+└── README.md
 ```
+
+## Composant InfiniteGrid
+
+### Configuration
+
+```javascript
+// Dimensions des images
+this.scaledWidth = 380    // Largeur fixe des images en pixels
+this.scaledGap = 40       // Espacement entre les images
+
+// Scroll par position souris
+this.mouseScroll = {
+  deadzone: 0.4,          // Zone morte (40% de la distance vers le bord)
+  maxSpeed: 3             // Vitesse max en pixels/frame
+}
+
+// Anti-doublon
+this.recentPhotosMaxSize = 30  // Buffer de photos récentes
+```
+
+### Fonctionnement
+
+1. **Génération procédurale** : Les colonnes et items sont créés dynamiquement selon la position du scroll
+2. **Colonnes virtuelles** : Indexées par entiers (positifs et négatifs) pour permettre le scroll infini horizontal
+3. **Pooling DOM** : Réutilisation des éléments DOM pour les images hors écran
+4. **Distance normalisée** : Le scroll par souris utilise des coordonnées normalisées pour une vitesse égale dans toutes les directions
 
 ## API Elzeard
 
-- **Endpoint** : `GET http://elzeard.test/api/v1/photos`
+- **Endpoint** : `GET http://elzeard.studio/api/v1/photos`
 - **Authentification** : Header `X-API-Key`
-- **Données** : id, title, slug, image_url, thumbnail_url, date, type, description, location
-
-Voir [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) pour les détails.
-
-## Workflow utilisateur
-
-1. **Galerie** : Arrivée sur la page d'accueil avec scroll automatique infini et effets WebGL
-2. **Clic** : Sélection d'une photo pour accéder à sa page dédiée
-3. **Détail** : Affichage de l'image en grand avec métadonnées (titre, description, lieu, date, type)
-4. **Navigation** : Flèches gauche/droite du clavier pour passer à la photo suivante/précédente
-5. **Retour** : Touche Escape ou bouton pour revenir à la galerie
-
-## Effets WebGL
-
-- Distorsion légère au scroll
-- Transitions fluides des images
-- Effet de parallaxe subtil
-
-## Design
-
-- Fond clair
-- Style minimaliste
+- **Formats d'image** : `small_url`, `thumbnail_url`, `image_url` (original)
 
 ## Installation
 
@@ -88,8 +94,23 @@ npm install
 npm run dev
 ```
 
+Ouvre http://localhost:5173
+
 ## Build production
 
 ```bash
 npm run build
 ```
+
+Le dossier `dist/` généré peut être déployé sur n'importe quel hébergement statique.
+
+## Déploiement
+
+1. Lancer `npm run build`
+2. Copier le contenu du dossier `dist/` sur votre serveur
+
+## Design
+
+- Fond clair (#f5f5f5)
+- Style minimaliste
+- Curseur grab/grabbing pour le drag
