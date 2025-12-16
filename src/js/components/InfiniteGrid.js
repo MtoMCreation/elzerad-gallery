@@ -42,6 +42,10 @@ export default class InfiniteGrid {
     this.introPlayed = false
     this.frameCount = 0
 
+    // Buffer de photos récentes pour éviter les doublons visibles
+    this.recentPhotos = []
+    this.recentPhotosMaxSize = 30
+
     this.onResize = this.onResize.bind(this)
     this.onWheel = this.onWheel.bind(this)
     this.onMouseMove = this.onMouseMove.bind(this)
@@ -63,7 +67,32 @@ export default class InfiniteGrid {
   }
 
   getRandomPhoto() {
-    return Math.floor(Math.random() * this.photos.length)
+    // Créer une liste de photos disponibles (non présentes dans le buffer récent)
+    let availableIndices = []
+
+    for (let i = 0; i < this.photos.length; i++) {
+      if (!this.recentPhotos.includes(i)) {
+        availableIndices.push(i)
+      }
+    }
+
+    // Si toutes les photos sont dans le buffer (cas rare avec peu de photos), utiliser toutes
+    if (availableIndices.length === 0) {
+      availableIndices = Array.from({ length: this.photos.length }, (_, i) => i)
+    }
+
+    // Choisir aléatoirement parmi les photos disponibles
+    const photoIndex = availableIndices[Math.floor(Math.random() * availableIndices.length)]
+
+    // Ajouter au buffer des photos récentes
+    this.recentPhotos.push(photoIndex)
+
+    // Limiter la taille du buffer
+    if (this.recentPhotos.length > this.recentPhotosMaxSize) {
+      this.recentPhotos.shift()
+    }
+
+    return photoIndex
   }
 
   async init() {
@@ -146,7 +175,7 @@ export default class InfiniteGrid {
 
     // Calculer les dimensions - 4 colonnes visibles par défaut
     const visibleCols = 4
-    this.scaledGap = 40
+    this.scaledGap = 30
     this.scaledWidth = (this.winW - this.scaledGap * (visibleCols + 1)) / visibleCols
     this.colWidth = this.scaledWidth + this.scaledGap
 
@@ -159,6 +188,7 @@ export default class InfiniteGrid {
     this.activeItems.clear()
     this.introPlayed = false
     this.frameCount = 0
+    this.recentPhotos = []
 
     // Générer les colonnes initiales
     this.expandGrid()
