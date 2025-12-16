@@ -243,6 +243,11 @@ export default class InfiniteGrid {
     column.items.push(item)
     column.bottomY = y + h
 
+    // Si c'est le premier item, initialiser topY à sa position
+    if (column.items.length === 1) {
+      column.topY = y
+    }
+
     return item
   }
 
