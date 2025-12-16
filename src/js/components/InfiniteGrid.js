@@ -127,7 +127,7 @@ export default class InfiniteGrid {
           this.imageDimensions[index] = { width: 400, height: 300, ratio: 4/3 }
           resolve()
         }
-        img.src = photo.thumbnail_url || photo.image_url
+        img.src = photo.small_url || photo.thumbnail_url || photo.image_url
       })
     })
     return Promise.all(promises)
@@ -173,10 +173,9 @@ export default class InfiniteGrid {
     this.winW = window.innerWidth
     this.winH = window.innerHeight
 
-    // Calculer les dimensions - 4 colonnes visibles par défaut
-    const visibleCols = 4
-    this.scaledGap = 30
-    this.scaledWidth = (this.winW - this.scaledGap * (visibleCols + 1)) / visibleCols
+    // Dimensions des images (indépendantes de la largeur écran)
+    this.scaledWidth = 380  // Largeur fixe des images en pixels
+    this.scaledGap = 40     // Espacement entre les images
     this.colWidth = this.scaledWidth + this.scaledGap
 
     // Réinitialiser
@@ -416,7 +415,7 @@ export default class InfiniteGrid {
 
           // Configurer l'élément
           const photo = this.photos[item.photoIndex]
-          poolItem.img.src = photo.thumbnail_url || photo.image_url
+          poolItem.img.src = photo.small_url || photo.thumbnail_url || photo.image_url
           poolItem.img.alt = photo.title
           poolItem.el.style.width = `${item.w}px`
           poolItem.itemImage.style.width = `${item.w}px`
