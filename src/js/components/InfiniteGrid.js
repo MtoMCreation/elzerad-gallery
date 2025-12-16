@@ -42,6 +42,15 @@ export default class InfiniteGrid {
     this.introPlayed = false
     this.frameCount = 0
 
+    // Configuration scroll par position souris
+    this.mouseScroll = {
+      deadzone: 0.4,      // Zone morte normalisée (0.4 = 40% de la distance vers le bord)
+      maxSpeed: 3         // Vitesse max en pixels/frame
+    }
+
+    // Flag pour savoir si la souris est dans la fenêtre
+    this.mouseInWindow = true
+
     // Buffer de photos récentes pour éviter les doublons visibles
     this.recentPhotos = []
     this.recentPhotosMaxSize = 30
@@ -51,6 +60,8 @@ export default class InfiniteGrid {
     this.onMouseMove = this.onMouseMove.bind(this)
     this.onMouseDown = this.onMouseDown.bind(this)
     this.onMouseUp = this.onMouseUp.bind(this)
+    this.onMouseEnter = this.onMouseEnter.bind(this)
+    this.onMouseLeave = this.onMouseLeave.bind(this)
     this.onClick = this.onClick.bind(this)
     this.render = this.render.bind(this)
 
@@ -104,6 +115,8 @@ export default class InfiniteGrid {
     window.addEventListener('mousemove', this.onMouseMove)
     this.$container.addEventListener('mousedown', this.onMouseDown)
     window.addEventListener('mouseup', this.onMouseUp)
+    document.addEventListener('mouseenter', this.onMouseEnter)
+    document.addEventListener('mouseleave', this.onMouseLeave)
     this.$container.addEventListener('click', this.onClick)
 
     this.onResize()
@@ -345,6 +358,14 @@ export default class InfiniteGrid {
     }
   }
 
+  onMouseEnter() {
+    this.mouseInWindow = true
+  }
+
+  onMouseLeave() {
+    this.mouseInWindow = false
+  }
+
   onClick(e) {
     if (this.hasMoved) return
 
@@ -365,6 +386,44 @@ export default class InfiniteGrid {
   }
 
   render() {
+    // Scroll par position de souris (seulement si pas en train de drag et souris dans la fenêtre)
+    if (!this.isDragging && this.mouseInWindow) {
+      const centerX = this.winW / 2
+      const centerY = this.winH / 2
+      const mouseX = this.mouse.x.t * this.winW
+      const mouseY = this.mouse.y.t * this.winH
+
+      const dx = mouseX - centerX
+      const dy = mouseY - centerY
+
+      // Normaliser par les dimensions de l'écran (-1 à 1 sur chaque axe)
+      const normalizedDx = dx / centerX
+      const normalizedDy = dy / centerY
+
+      // Distance normalisée (1 = au bord, quelle que soit la direction)
+      const normalizedDistance = Math.sqrt(normalizedDx * normalizedDx + normalizedDy * normalizedDy)
+
+      if (normalizedDistance > this.mouseScroll.deadzone) {
+        // Distance effective au-delà de la zone morte
+        const effectiveDistance = normalizedDistance - this.mouseScroll.deadzone
+        const maxEffectiveDistance = 1 - this.mouseScroll.deadzone
+
+        // Direction en pixels pour appliquer le scroll
+        const pixelDistance = Math.sqrt(dx * dx + dy * dy)
+        const dirX = dx / pixelDistance
+        const dirY = dy / pixelDistance
+
+        // Calculer la vitesse avec courbe quadratique pour fluidité
+        const speedFactor = Math.min(effectiveDistance / maxEffectiveDistance, 1)
+        const easedFactor = speedFactor * speedFactor // Courbe quadratique
+        const speed = easedFactor * this.mouseScroll.maxSpeed
+
+        // Appliquer au scroll (négatif car on déplace le contenu)
+        this.scroll.target.x -= dirX * speed
+        this.scroll.target.y -= dirY * speed
+      }
+    }
+
     // Interpolation du scroll
     this.scroll.current.x += (this.scroll.target.x - this.scroll.current.x) * this.scroll.ease
     this.scroll.current.y += (this.scroll.target.y - this.scroll.current.y) * this.scroll.ease
@@ -424,9 +483,9 @@ export default class InfiniteGrid {
           poolItem.photoIndex = item.photoIndex
         }
 
-        // Effet parallax
+        // Effet parallax (utilise la largeur pour les deux axes pour uniformiser)
         const parallaxX = (this.mouse.x.c - 0.5) * item.w * 0.3 * item.ease
-        const parallaxY = (this.mouse.y.c - 0.5) * item.h * 0.3 * item.ease
+        const parallaxY = (this.mouse.y.c - 0.5) * item.w * 0.3 * item.ease
 
         const finalX = screenX + parallaxX
         const finalY = screenY + parallaxY
@@ -463,6 +522,8 @@ export default class InfiniteGrid {
     window.removeEventListener('mousemove', this.onMouseMove)
     this.$container.removeEventListener('mousedown', this.onMouseDown)
     window.removeEventListener('mouseup', this.onMouseUp)
+    document.removeEventListener('mouseenter', this.onMouseEnter)
+    document.removeEventListener('mouseleave', this.onMouseLeave)
     this.$container.removeEventListener('click', this.onClick)
   }
 }
